@@ -22,6 +22,7 @@ scripts/
   check.py                   本地与 CI 共用的离线检查入口
   build_pages.py             公开站点构建
   refresh_market.py          定时刷新公开行情
+  update_relics.py           按官方掉落表重建遗物数据（手动运行，默认只预览）
 tests/                       Python / JavaScript 测试和 OCR 名称样本
 data/                        公共数据与本机配置，按 .gitignore 区分
 docs/                        使用、计算口径、设计与维护说明
@@ -42,6 +43,24 @@ OCR 组件以页面地址定位 `ocr/v5/`，不依赖识别脚本所在的源码
 - 公共商品、遗物、货单映射及行情种子保留在 `data/`；定时查询结果还会使用 Actions Cache。不要因为文件体积大就删除目录数据或 OCR 模型。
 - `data/initial_holdings.json`、`data/settings.json`、日志、分享 HTML 和截图属于本机文件，不提交。需要整理时，将无法确认可重建的原始数据和个人导出先移到仓库外归档。
 - `__pycache__/`、`.ruff_cache/` 和 `_site/` 都可以删除重建。统一检查入口不生成 Python 字节码缓存。
+
+## 更新遗物掉落表
+
+官方掉落表更新后，在仓库根目录手动运行：
+
+```sh
+python3 scripts/update_relics.py          # 只预览：新增遗物、入库变化、新增商品
+python3 scripts/update_relics.py --write  # 写入 data/relics.json 和 data/items.json
+```
+
+脚本需要系统 `curl`，会下载官方掉落表和 Warframe Market 商品列表，不使用第三方依赖。
+定时发布任务只刷新行情，不会改这两个文件，所以必须手动运行并提交。
+
+- 掉落表没有入库标记，脚本把“仍有掉落来源”的遗物当作出库。这是推断，文件里的 `vaulted_note` 已注明。
+- 只补充掉落表奖励及其套装对应的商品，商品目录的其他条目不动。
+- 页面结构变了、旧遗物消失或某个遗物不是 6 项奖励时，脚本会报错并且不写文件。
+- WFM 还没上架的 Prime 奖励会标为 `pending`、不可交易；上架后重新运行即可转为可查价。
+- 可用 `--drop-table` 和 `--wfm-items` 指定本地保存的文件，避免重复下载。
 
 ## 验证
 
