@@ -112,6 +112,7 @@ window.Desk = (() => {
       $('stats-window').value = String(statsDays());
       $('target-basis').value = settings.targetBasis || 'sell';
       if (tab === 'relics') window.Extras?.activate('relics');
+      window.RelicLedger?.update();
       $('undo-change').hidden = !undo.length;
       persist();
       if (selected) renderDrawer(selected);
@@ -1115,7 +1116,7 @@ window.Desk = (() => {
     $('desk-overview').hidden = tab !== 'inventory';
     $('refresh').hidden =
       (custom && !(tab === 'ducats' && window.Hosted)) ||
-      ['relics', 'home'].includes(tab) ||
+      ['relics', 'relic-ledger', 'home'].includes(tab) ||
       (tab === 'relic-prices' && !window.Hosted);
     render();
     if (!custom) return;

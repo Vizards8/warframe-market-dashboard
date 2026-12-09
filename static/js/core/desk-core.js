@@ -919,6 +919,79 @@ const DeskCore = {
     }
     return { ducats, credits, incomplete };
   },
+  // "Wyrm Prime Systems" -> "Wyrm Prime". Forma and other non-Prime rewards have no set.
+  rewardSet(name) {
+    const m = /^(.+? Prime)(?: |$)/.exec(String(name ?? ''));
+    return m ? m[1] : null;
+  },
+  // Relic box: how many of each relic are held, and which reward each opening gave.
+  relicBox(raw) {
+    const bad = () => new Error('核桃记录内容不正确');
+    if (raw == null) return { version: 1, counts: {}, opened: [], grade: 'intact' };
+    if (typeof raw !== 'object' || Array.isArray(raw)) throw bad();
+    const id = /^(lith|meso|neo|axi)_[a-z]\d{1,2}$/,
+      grades = ['intact', 'exceptional', 'flawless', 'radiant'],
+      counts = {};
+    if (
+      raw.counts != null &&
+      (typeof raw.counts !== 'object' || Array.isArray(raw.counts))
+    )
+      throw bad();
+    for (const [k, v] of Object.entries(raw.counts || {})) {
+      if (!id.test(k) || !Number.isInteger(v) || v < 0 || v > 100000) throw bad();
+      if (v > 0) counts[k] = v;
+    }
+    const list = raw.opened ?? [];
+    if (!Array.isArray(list) || list.length > 20000) throw bad();
+    const opened = list.map(e => {
+      if (
+        !e ||
+        typeof e.id !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(e.date) ||
+        !id.test(e.relic) ||
+        !grades.includes(e.grade) ||
+        typeof e.name !== 'string' ||
+        !e.name ||
+        (e.slug != null && !/^[a-z0-9_]{1,120}$/.test(e.slug))
+      )
+        throw bad();
+      return {
+        id: e.id.slice(0, 100),
+        date: e.date,
+        relic: e.relic,
+        grade: e.grade,
+        slug: e.slug ?? null,
+        name: e.name.slice(0, 120)
+      };
+    });
+    if (new Set(opened.map(e => e.id)).size !== opened.length) throw new Error('核桃记录 ID 重复');
+    return {
+      version: 1,
+      counts,
+      opened,
+      grade: grades.includes(raw.grade) ? raw.grade : 'intact'
+    };
+  },
+  relicBoxSummary(box) {
+    const rewards = new Map(),
+      perRelic = {},
+      opened = box?.opened || [];
+    let held = 0;
+    for (const n of Object.values(box?.counts || {})) held += n;
+    for (const e of opened) {
+      const key = e.slug || e.name,
+        r = rewards.get(key) || { slug: e.slug, name: e.name, count: 0 };
+      r.count++;
+      rewards.set(key, r);
+      perRelic[e.relic] = (perRelic[e.relic] || 0) + 1;
+    }
+    return {
+      held,
+      opened: opened.length,
+      perRelic,
+      rewards: [...rewards.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    };
+  },
   backup(raw, catalog) {
     if (
       ![1, 2].includes(raw?.version) ||
@@ -1030,6 +1103,7 @@ const DeskCore = {
         .filter(p => typeof p.name === 'string' && Array.isArray(p.relics) && p.relics.length === 4)
         .slice(0, 12)
         .map(p => ({ name: p.name.slice(0, 40), relics: p.relics.map(relicChoice) }));
+    if (raw.relicBox != null) out.relicBox = this.relicBox(raw.relicBox);
     for (const key of ['ducatCost', 'creditCost'])
       if (raw[key] == null || finite(raw[key], 1000000)) out[key] = raw[key] ?? null;
     if (Array.isArray(raw.baroBasket)) out.baroBasket = raw.baroBasket.filter(k => allowed.has(k));

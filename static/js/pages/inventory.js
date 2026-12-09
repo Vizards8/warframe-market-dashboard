@@ -50,6 +50,7 @@
       if (baseTabs.includes(tab)) renderTable();
       window.Desk?.activate();
       if (tab === 'relics') window.Extras?.activate('relics');
+      window.RelicLedger?.update();
       notify(
         `已导入 ${Object.keys(items).length} 种商品；同名记录以备份为准，其余当前库存保留。`,
         true

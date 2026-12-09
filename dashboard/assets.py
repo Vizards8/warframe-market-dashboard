@@ -20,6 +20,7 @@ SCRIPTS = (
     PORTABLE,
     'js/pages/inventory.js',
     'js/pages/quick-market.js',
+    'js/pages/relic-ledger.js',
     'js/pages/desk.js',
     'js/pages/welcome.js',
 )

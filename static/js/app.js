@@ -484,6 +484,7 @@ function setTab(next) {
   $('riven-section').hidden = tab !== 'rivens';
   $('relic-section').hidden = tab !== 'relics';
   $('relic-prices-section').hidden = tab !== 'relic-prices';
+  $('relic-ledger-section').hidden = tab !== 'relic-ledger';
   $('refresh').hidden = tab === 'relics';
   const content = {
     ducats: ['杜卡德兑换', '杜卡德兑换', '比较整批成本和每次交易能收到的杜卡德。'],
@@ -520,7 +521,8 @@ function setTab(next) {
     ],
     rivens: ['0 洗紫卡', '0 洗紫卡', '循环次数为 0 的公开直售挂价，非成交价。'],
     'relic-prices': ['核桃价格', '核桃价格', '按时代、精炼和掉落价值挑选遗物；支持从低到高开。'],
-    relics: ['开核桃助手', '开核桃助手', '选择遗物查看掉落，或截图识别奖励。']
+    relics: ['开核桃助手', '开核桃助手', '选择遗物查看掉落，或截图识别奖励。'],
+    'relic-ledger': ['核桃账本', '核桃账本', '记录手上的核桃数量，开完后选一个奖励。']
   }[tab];
   ['crumb', 'page-title', 'page-subtitle'].forEach((id, i) => ($(id).textContent = content[i]));
   if (standard) {
@@ -530,6 +532,7 @@ function setTab(next) {
   }
   window.Extras?.activate(tab);
   window.QuickMarket?.activate();
+  window.RelicLedger?.activate();
   renderJob();
   window.Desk?.activate();
   if (tab === 'ducats' && window.Hosted && !ducatMarketLoaded) {
@@ -625,6 +628,7 @@ async function loadState(initial = false) {
   }
   window.Extras?.update();
   window.QuickMarket?.update();
+  window.RelicLedger?.update();
   window.Welcome?.update();
   if (initial) setInitialLoading('正在准备页面', 88, '正在加载各功能页面和本地设置。');
   if (tab === 'ducats') window.Desk?.activate();
@@ -912,6 +916,7 @@ window.addEventListener('storage', e => {
       renderMetrics();
       if (baseTabs.includes(tab)) renderTable();
       window.Extras?.update();
+      window.RelicLedger?.update();
       if (tab === 'ducats') window.Desk?.activate();
     } catch {}
   }
