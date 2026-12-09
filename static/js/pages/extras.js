@@ -706,7 +706,7 @@
         .map(r => {
           const p = quote(r),
             item = r.item || {
-              name: r.name.startsWith('2X') ? 'Forma 蓝图 ×2' : 'Forma 蓝图',
+              name: r.pending ? r.name : r.name.startsWith('2X') ? 'Forma 蓝图 ×2' : 'Forma 蓝图',
               kind: 'forma'
             },
             rarity = r.rarity;
@@ -722,7 +722,7 @@
       .map(([i, c]) => {
         const r = chosenRewards(i).find(r => r.name === c.name),
           p = quote(r);
-        return `${i + 1} 栏 ${r.item?.name || 'Forma 蓝图'} · ${r.tradable ? (p == null ? '待查询' : number(p) + 'p') : '不可交易'}`;
+        return `${i + 1} 栏 ${r.item?.name || (r.pending ? r.name : 'Forma 蓝图')} · ${r.tradable ? (p == null ? '待查询' : number(p) + 'p') : '不可交易'}`;
       });
     $('relic-selection-status').textContent = picked.join('　/　');
     $('relic-selection-tools').hidden = !picked.length;

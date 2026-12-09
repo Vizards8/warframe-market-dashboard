@@ -198,7 +198,11 @@ const RewardOcrCore = (() => {
         if (rows.has(slug)) continue;
         const item = known.get(slug) || {
           slug,
-          name: slug.endsWith('_x2') ? 'Forma 蓝图 ×2' : 'Forma 蓝图',
+          name: drop.pending
+            ? drop.name
+            : slug.endsWith('_x2')
+              ? 'Forma 蓝图 ×2'
+              : 'Forma 蓝图',
           english: drop.name
         };
         rows.set(slug, {
@@ -206,7 +210,9 @@ const RewardOcrCore = (() => {
           tradable: !!drop.tradable,
           ocrNames: [
             drop.name,
-            ...(!drop.tradable && !slug.endsWith('_x2') ? ['福马 蓝图', 'Forma Blueprint'] : [])
+            ...(!drop.tradable && !drop.pending && !slug.endsWith('_x2')
+              ? ['福马 蓝图', 'Forma Blueprint']
+              : [])
           ]
         });
       }

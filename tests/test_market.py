@@ -74,6 +74,9 @@ class MarketTests(unittest.TestCase):
                 for reward in rewards:
                     if reward['tradable']:
                         self.assertIn(reward['slug'], features.ALL_INDEX)
+                    elif reward.get('pending'):
+                        # Listed in the drop table but not on WFM yet; no quote is possible.
+                        self.assertNotIn(reward['slug'], features.ALL_INDEX)
                     else:
                         self.assertIn('Forma Blueprint', reward['name'])
 
