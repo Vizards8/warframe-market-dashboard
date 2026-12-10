@@ -270,6 +270,108 @@ def merge_history(catalog, market, previous):
     return out
 
 
+LAUNCH_FILE = 'launch_hourly.json'
+LAUNCH_DAYS = 7
+# Compact key -> WFM hourly row key.
+HOUR_KEYS = {
+    'price': 'wa_price',
+    'min': 'min_price',
+    'max': 'max_price',
+    'open': 'open_price',
+    'close': 'closed_price',
+    'median': 'median',
+}
+
+
+def _clean_hour(row):
+    try:
+        dt.datetime.strptime(row['at'], '%Y-%m-%dT%H:00:00Z')
+        out = {'at': row['at'], 'volume': row['volume'], **{k: row[k] for k in HOUR_KEYS}}
+    except (KeyError, TypeError, ValueError):
+        return None
+    numbers = [v for k, v in out.items() if k != 'at']
+    if any(
+        isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) or n < 0
+        for n in numbers
+    ):
+        return None
+    return out
+
+
+def launch_rows(raw, today=None):
+    """Hourly rows of a Prime set whose first closed trade is under a week old.
+
+    WFM keeps only the last 48 hours of hourly rows, so a launch curve has to be
+    saved while it is still available. Anything unexpected returns None so the
+    ordinary statistics refresh is never affected.
+    """
+    today = today or dt.datetime.now(dt.timezone.utc).date()
+    try:
+        stats = raw['payload']['statistics_closed']
+        daily, hourly = stats.get('90days', []), stats.get('48hours', [])
+        # The daily list lags by a day, so on release day only the hourly rows show the start.
+        first = min(
+            dt.date.fromisoformat(x['datetime'][:10])
+            for x in daily + hourly
+            if x.get('mod_rank', 0) == 0
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    hours = []
+    for x in hourly:
+        try:
+            row = _clean_hour(
+                {
+                    'at': x['datetime'][:13] + ':00:00Z',
+                    'volume': x['volume'],
+                    **{k: x[v] for k, v in HOUR_KEYS.items()},
+                }
+            )
+        except (KeyError, TypeError):
+            continue
+        if row and x.get('mod_rank', 0) == 0:
+            hours.append(row)
+    if today - first > dt.timedelta(days=LAUNCH_DAYS) or not hours:
+        return None
+    return {'first_day': str(first), 'hours': hours}
+
+
+def merge_launch_hourly(*docs):
+    """Merge saved hourly rows. The row with more trades wins: an hour only gains trades."""
+    sets = {}
+    for doc in docs:
+        entries = doc.get('sets') if isinstance(doc, dict) else None
+        if not isinstance(entries, dict):
+            continue
+        for slug, entry in entries.items():
+            try:
+                if not (isinstance(slug, str) and slug.endswith('_prime_set')):
+                    continue
+                first = str(dt.date.fromisoformat(entry['first_day']))
+                rows = entry['hours']
+            except (KeyError, TypeError, ValueError):
+                continue
+            target = sets.setdefault(slug, {'first_day': first, 'hours': {}})
+            target['first_day'] = min(target['first_day'], first)
+            for row in rows if isinstance(rows, list) else []:
+                clean = _clean_hour(row) if isinstance(row, dict) else None
+                kept = target['hours'].get(clean['at']) if clean else None
+                if clean and (kept is None or clean['volume'] >= kept['volume']):
+                    target['hours'][clean['at']] = clean
+    return {
+        'source': 'WFM marked closed trades; hourly rows of newly released Prime sets',
+        'updated_at': now(),
+        'sets': {
+            slug: {
+                'first_day': v['first_day'],
+                'hours': [v['hours'][k] for k in sorted(v['hours'])],
+            }
+            for slug, v in sorted(sets.items())
+            if v['hours']
+        },
+    }
+
+
 def prepare_release(catalog):
     """Carry history from the previous public deployment; never use private files."""
     previous = read('history.json', {'items': {}})

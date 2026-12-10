@@ -19,6 +19,9 @@ from dashboard import server, features, public_data
 
 ORDERS_INTERVAL = 3600
 SLOW_INTERVAL = 6 * 3600
+ITEMS_URL = 'https://api.warframe.market/v2/items'
+# WFM item ids carry the creation time; an item may be listed days before its first trade.
+LAUNCH_ITEM_AGE = 30 * 86400
 
 
 def recent(at, now, interval=SLOW_INTERVAL):
@@ -47,7 +50,70 @@ def stats_due(market, now):
     )
 
 
+def new_prime_sets(items, now):
+    out = []
+    for x in items:
+        try:
+            added = int(x['id'][:8], 16)
+            slug = x['slug']
+        except (KeyError, TypeError, ValueError):
+            continue
+        if slug.endswith('_prime_set') and 0 <= now - added < LAUNCH_ITEM_AGE:
+            out.append(slug)
+    return sorted(out)
+
+
+def collect_launch(due=False):
+    """Save hourly rows of newly listed Prime sets before WFM drops them after 48 hours.
+
+    Failures are recorded, never raised: this phase must not block the deployment.
+    """
+    status = public_data.read('refresh_status.json', {})
+    sources = status.setdefault('sources', {})
+    started, clock = server.now(), time.time()
+    previous = sources.get('launch', {})
+    if due and recent(previous.get('finished'), clock) and not previous.get('failures'):
+        print('launch: checked less than 6 hours ago; skipped', flush=True)
+        return False
+    failures, found, queries = [], {}, 0
+    try:
+        slugs = new_prime_sets(server.market_get(ITEMS_URL)['data'], clock)
+    except Exception as error:
+        slugs = []
+        failures.append({'slug': 'items', 'source': 'launch', 'message': str(error)[:160]})
+    for slug in slugs:
+        queries += 1
+        try:
+            raw = server.market_get(f'https://api.warframe.market/v1/items/{slug}/statistics')
+            rows = public_data.launch_rows(raw)
+        except Exception as error:
+            failures.append({'slug': slug, 'source': 'launch', 'message': str(error)[:160]})
+            continue
+        if rows:
+            found[slug] = rows
+    if found:
+        merged = public_data.merge_launch_hourly(
+            public_data.read(public_data.LAUNCH_FILE, {}),
+            {'sets': found},
+        )
+        server.atomic_json(ROOT / 'data' / public_data.LAUNCH_FILE, merged)
+    sources['launch'] = {
+        'started': started,
+        'finished': server.now(),
+        'queries': queries,
+        'failures': failures,
+        'sets': sorted(found),
+    }
+    status['queries'] = sum(x.get('queries', 0) for x in sources.values())
+    status['failures'] = [f for x in sources.values() for f in x.get('failures', [])]
+    server.atomic_json(ROOT / 'data/refresh_status.json', status)
+    print(json.dumps({'phase': 'launch', **sources['launch']}, ensure_ascii=False), flush=True)
+    return bool(found)
+
+
 def refresh(mode='orders', due=False):
+    if mode == 'launch':
+        return collect_launch(due)
     status = public_data.read('refresh_status.json', {})
     sources = status.setdefault('sources', {})
     changed = False
@@ -190,7 +256,9 @@ def refresh(mode='orders', due=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=('orders', 'stats', 'rivens', 'full'), default='orders')
+    parser.add_argument(
+        '--mode', choices=('orders', 'stats', 'rivens', 'launch', 'full'), default='orders'
+    )
     parser.add_argument(
         '--due',
         action='store_true',

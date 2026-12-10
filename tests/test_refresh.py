@@ -269,3 +269,89 @@ class RefreshCoverageTests(unittest.TestCase):
                 self.run_refresh(mode=mode, status=status, fail_source=path)
             self.assertEqual(status['finished'], OLD)
             self.assertNotIn(mode, status['sources'])
+
+
+class LaunchCollectorTests(unittest.TestCase):
+    ADDED = int(NOW) - 86400
+    ITEMS = [
+        {'slug': 'new_prime_set', 'id': format(ADDED, 'x') + '0' * 16},
+        {'slug': 'old_prime_set', 'id': format(int(NOW) - 90 * 86400, 'x') + '0' * 16},
+        {'slug': 'new_prime_blueprint', 'id': format(ADDED, 'x') + '0' * 16},
+        {'slug': 'broken_prime_set', 'id': 'zz'},
+        {'id': format(ADDED, 'x') + '0' * 16},
+    ]
+
+    def test_only_recently_listed_prime_sets_are_found(self):
+        self.assertEqual(refresh_market.new_prime_sets(self.ITEMS, NOW), ['new_prime_set'])
+
+    def run_launch(self, status=None, due=False, fail=None):
+        status = {} if status is None else status
+        hour = dict.fromkeys(('price', 'min', 'max', 'open', 'close', 'median'), 100)
+        rows = {
+            'first_day': '2026-10-27',
+            'hours': [{'at': '2026-10-27T16:00:00Z', 'volume': 5, **hour}],
+        }
+        writes, seen = [], []
+
+        def fetch(url):
+            seen.append(url)
+            if fail and fail in url:
+                raise RuntimeError('HTTP 429')
+            return {'data': self.ITEMS} if url == refresh_market.ITEMS_URL else {}
+
+        with contextlib.ExitStack() as stack:
+            module = refresh_market
+            stack.enter_context(patch.object(module.time, 'time', return_value=NOW))
+            stack.enter_context(
+                patch.object(module.server, 'now', return_value='2026-10-28T08:00:00Z')
+            )
+            stack.enter_context(
+                patch.object(
+                    module.public_data,
+                    'read',
+                    side_effect=lambda name, default: status
+                    if name == 'refresh_status.json'
+                    else default,
+                )
+            )
+            stack.enter_context(patch.object(module.server, 'market_get', side_effect=fetch))
+            stack.enter_context(
+                patch.object(
+                    module.server, 'atomic_json', side_effect=lambda p, v: writes.append((p.name, copy.deepcopy(v)))
+                )
+            )
+            stack.enter_context(patch.object(module.public_data, 'launch_rows', return_value=rows))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            changed = module.refresh('launch', due)
+        return status, seen, writes, changed
+
+    def test_saves_hourly_rows_and_records_phase_status(self):
+        status, seen, writes, changed = self.run_launch()
+        self.assertTrue(changed)
+        self.assertEqual(
+            seen,
+            [
+                refresh_market.ITEMS_URL,
+                'https://api.warframe.market/v1/items/new_prime_set/statistics',
+            ],
+        )
+        saved = dict(writes)['launch_hourly.json']
+        self.assertEqual(list(saved['sets']), ['new_prime_set'])
+        self.assertEqual(status['sources']['launch']['sets'], ['new_prime_set'])
+        self.assertEqual(status['sources']['launch']['failures'], [])
+
+    def test_failures_are_recorded_without_raising_or_writing(self):
+        for fail, source in [('statistics', 'new_prime_set'), (refresh_market.ITEMS_URL, 'items')]:
+            status, _, writes, changed = self.run_launch(fail=fail)
+            self.assertFalse(changed)
+            self.assertEqual([n for n, _ in writes], ['refresh_status.json'])
+            self.assertEqual(status['sources']['launch']['failures'][0]['slug'], source)
+
+    def test_due_run_skips_a_recent_clean_check_but_retries_failures(self):
+        clean = {'sources': {'launch': {'finished': FRESH, 'failures': []}}}
+        _, seen, writes, changed = self.run_launch(status=clean, due=True)
+        self.assertEqual((seen, writes, changed), ([], [], False))
+        failed = {'sources': {'launch': {'finished': FRESH, 'failures': [{'slug': 'items'}]}}}
+        _, seen, _, changed = self.run_launch(status=failed, due=True)
+        self.assertTrue(seen)
+        self.assertTrue(changed)

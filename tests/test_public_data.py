@@ -263,6 +263,91 @@ class PublicDataTests(unittest.TestCase):
         )
         self.assertEqual(out['inventory'][0]['name'], 'Primed Fulmination')
 
+    @staticmethod
+    def hour(at, volume=10, price=100):
+        return {
+            'at': at,
+            'volume': volume,
+            'price': price,
+            'min': price - 10,
+            'max': price + 10,
+            'open': price,
+            'close': price,
+            'median': price,
+        }
+
+    def test_launch_rows_keep_hourly_fields_for_recent_release_only(self):
+        def wfm(day, hour):
+            return {
+                'datetime': f'{day}T{hour}:00:00.000+00:00',
+                'volume': 5,
+                'wa_price': 150.5,
+                'min_price': 140,
+                'max_price': 160,
+                'open_price': 145,
+                'closed_price': 155,
+                'median': 150,
+            }
+
+        def raw(daily, hourly):
+            return {
+                'payload': {
+                    'statistics_closed': {
+                        '90days': [wfm(d, '00') for d in daily],
+                        '48hours': [wfm(d, h) for d, h in hourly],
+                    }
+                }
+            }
+
+        today = dt.date(2026, 12, 10)
+        # On release day the daily list is still empty, so the hourly rows set the start.
+        out = public_data.launch_rows(raw([], [('2026-12-09', '16'), ('2026-12-09', '17')]), today)
+        self.assertEqual(out['first_day'], '2026-12-09')
+        self.assertEqual(out['hours'][0], self.hour('2026-12-09T16:00:00Z', 5, 150.5) | {
+            'min': 140, 'max': 160, 'open': 145, 'close': 155, 'median': 150,
+        })
+        self.assertEqual(len(out['hours']), 2)
+        # A set first traded long ago is not a launch curve.
+        old = raw(['2026-09-23', '2026-12-09'], [('2026-12-09', '16')])
+        self.assertIsNone(public_data.launch_rows(old, today))
+        self.assertIsNone(public_data.launch_rows({}, today))
+        self.assertIsNone(public_data.launch_rows(raw(['2026-12-09'], []), today))
+
+    def test_launch_merge_keeps_expired_hours_and_prefers_more_trades(self):
+        a, b, c = '2026-12-09T16:00:00Z', '2026-12-09T17:00:00Z', '2026-12-09T18:00:00Z'
+        published = {
+            'sets': {
+                'x_prime_set': {
+                    'first_day': '2026-12-09',
+                    'hours': [self.hour(a, 68, 245), self.hour(b, 30, 160)],
+                },
+                'not_a_set': {'first_day': '2026-12-09', 'hours': [self.hour(a)]},
+            }
+        }
+        fresh = {
+            'sets': {
+                'x_prime_set': {
+                    'first_day': '2026-12-09',
+                    'hours': [
+                        self.hour(b, 406, 155),
+                        self.hour(c, 298, 145),
+                        {**self.hour(c), 'price': float('nan')},
+                        {'at': 'bad', 'volume': 1},
+                    ],
+                }
+            }
+        }
+        out = public_data.merge_launch_hourly(published, fresh, 'junk', {'sets': []})
+        self.assertEqual(list(out['sets']), ['x_prime_set'])
+        hours = out['sets']['x_prime_set']['hours']
+        self.assertEqual([x['at'] for x in hours], [a, b, c])
+        self.assertEqual(hours[0]['price'], 245)
+        self.assertEqual(hours[1]['volume'], 406)
+        # A closing hour never loses trades, so a stale copy cannot replace a fuller one.
+        stale = {'sets': {'x_prime_set': {'first_day': '2026-12-09', 'hours': [self.hour(b, 5)]}}}
+        out = public_data.merge_launch_hourly(fresh, stale)
+        self.assertEqual(out['sets']['x_prime_set']['hours'][0]['volume'], 406)
+
 
 if __name__ == '__main__':
     unittest.main()
