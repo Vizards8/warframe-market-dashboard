@@ -1,5 +1,6 @@
 'use strict';
-const MARKET_FRESH_MS = 2 * 3600000;
+// Seller contact still needs a recent order: listings sell out within hours.
+const CONTACT_FRESH_MS = 2 * 3600000;
 const STATS_FRESH_MS = 8 * 3600000;
 const ANALYSIS_MARKET_FRESH_MS = 24 * 3600000;
 const ANALYSIS_STATS_FRESH_MS = 24 * 3600000;
@@ -7,14 +8,14 @@ const ANALYSIS_STATS_FRESH_MS = 24 * 3600000;
 const BARO_DUCAT_COST_PER_100 = 100 / 15;
 const DeskCore = {
   baroDucatCostPer100: BARO_DUCAT_COST_PER_100,
+  // Orders have no age limit: prices rarely move outside a new release, and the
+  // player re-runs the workflow when a quote looks off. Failed queries still fail.
   fresh(at, error, now = Date.now()) {
-    return (
-      !!at &&
-      !error &&
-      Number.isFinite(Date.parse(at)) &&
-      now >= Date.parse(at) &&
-      now - Date.parse(at) < MARKET_FRESH_MS
-    );
+    return !!at && !error && Number.isFinite(Date.parse(at)) && now >= Date.parse(at);
+  },
+  // Used wherever the page points at a specific seller (whispers, lots, bundles).
+  contactable(at, error, now = Date.now()) {
+    return this.fresh(at, error, now) && now - Date.parse(at) < CONTACT_FRESH_MS;
   },
   // Historical prices and long-term signals do not require a live order
   // snapshot. Keep this separate from fresh(), which protects purchases.
@@ -92,7 +93,7 @@ const DeskCore = {
       askValue = m?.orders?.sell?.[0]?.price ?? null,
       ask = {
         value: askValue,
-        valid: this.analysisFresh(m?.orders_at, m?.orders_error, now) && askValue != null,
+        valid: this.fresh(m?.orders_at, m?.orders_error, now) && askValue != null,
         label: '在线最低卖价'
       };
     const q = mean.valid
@@ -578,7 +579,7 @@ const DeskCore = {
       return null;
     const capacity = Math.floor(6 / slots),
       offers = m?.orders?.sell_offers || [];
-    if (!this.fresh(m?.orders_at, m?.orders_error, now)) return null;
+    if (!this.contactable(m?.orders_at, m?.orders_error, now)) return null;
     const seen = new Set();
     const lots = offers
       .filter(o => {
@@ -642,7 +643,7 @@ const DeskCore = {
         !Number.isInteger(row.slots) ||
         row.slots < 1 ||
         row.slots > slots ||
-        !this.fresh(row.market?.orders_at, row.market?.orders_error, now)
+        !this.contactable(row.market?.orders_at, row.market?.orders_error, now)
       )
         continue;
       for (const offer of row.market?.orders?.sell_offers || []) {
@@ -825,7 +826,7 @@ const DeskCore = {
         !Number.isInteger(offer.quantity) ||
         quantity > offer.quantity ||
         (offer.rank != null && offer.rank !== 0) ||
-        !this.fresh(at, error, now)
+        !this.contactable(at, error, now)
       )
         return null;
       seen.add(item.slug);
@@ -874,7 +875,8 @@ const DeskCore = {
     const trades = purchase ? Math.ceil(parts / batch) : null;
     const buyValid =
       manual ||
-      (this.fresh(partMarket?.orders_at, partMarket?.orders_error, now) && buyDepth.left === 0);
+      ((purchase ? this.contactable : this.fresh).call(this, partMarket?.orders_at, partMarket?.orders_error, now) &&
+        buyDepth.left === 0);
     const cost = buyValid ? (manual ? manualPrice * parts : buyDepth.value) : null;
     const sellValid =
       this.fresh(targetMarket?.orders_at, targetMarket?.orders_error, now) && sellDepth.left === 0;

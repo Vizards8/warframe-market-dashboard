@@ -90,7 +90,8 @@ const context = vm.createContext({
   DeskCore: {
     ...core,
     purchaseWhisper: rows => core.purchaseWhisper(rows, now),
-    fresh: (a, e) => core.fresh(a, e, now)
+    fresh: (a, e) => core.fresh(a, e, now),
+    contactable: (a, e) => core.contactable(a, e, now)
   },
   mrow: slug => state.market[slug] || {},
   esc: s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;'),

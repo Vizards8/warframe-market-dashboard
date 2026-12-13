@@ -20,7 +20,8 @@ assert.equal(core.target(m, 'mean30', now).value, 100);
 assert.equal(core.target(m, 'buy', now).value, 40);
 assert.equal(core.target(m, 'sell', now).valid, true);
 assert.equal(core.target({ ...m, orders_error: 'network' }, 'sell', now).valid, false);
-assert.equal(core.target({ ...m, orders_at: '2026-10-20T07:00:00Z' }, 'sell', now).valid, false);
+// Old order snapshots stay usable; only failed queries are rejected.
+assert.equal(core.target({ ...m, orders_at: '2026-10-20T07:00:00Z' }, 'sell', now).valid, true);
 assert.equal(core.target({}, 'sell', now).value, null);
 assert.deepEqual(core.depth(m.orders.buy, 5), { value: 100, covered: 3, left: 2 });
 assert.equal(
@@ -105,11 +106,13 @@ assert.equal(core.manualCurrent('2026-10-20T08:00:00Z', now), true);
 assert.equal(core.manualCurrent('2026-10-18T08:00:00Z', now), false);
 assert.equal(core.manualCurrent(undefined, now), false);
 assert.equal(core.fresh('2026-10-21T07:30:00Z', null, now), true);
-assert.equal(core.fresh('2026-10-21T05:00:00Z', null, now), false);
+assert.equal(core.fresh('2026-10-21T05:00:00Z', null, now), true);
 assert.equal(core.fresh('2026-10-22T08:00:00Z', null, now), false);
+assert.equal(core.contactable('2026-10-21T07:30:00Z', null, now), true);
+assert.equal(core.contactable('2026-10-21T05:00:00Z', null, now), false);
 assert.equal(core.analysisFresh('2026-10-20T09:00:00Z', null, now), true);
 assert.equal(core.analysisFresh('2026-10-19T07:59:59Z', null, now), false);
-// Six-hour statistics cadence must not extend the two-hour executable quote window.
+// Order snapshots have no age limit; statistics keep their own checks.
 const sixHourStats = { ...m, stats_at: '2026-10-21T02:00:00Z', orders_at: '2026-10-21T02:00:00Z' };
 assert.equal(core.statsFresh(sixHourStats, now), true);
 assert.equal(core.analysisStatsFresh({ ...m, stats_at: '2026-10-20T09:00:00Z' }, now), true);
@@ -118,12 +121,12 @@ const delayedNow = now + 10 * 86400000;
 assert.equal(core.analysisStatsUsable(m, delayedNow), true);
 assert.equal(core.analysisStatsFresh(m, delayedNow), false);
 assert.equal(core.target(m, 'mean30', delayedNow).valid, true);
-assert.equal(core.target(m, 'sell', delayedNow).valid, false);
+assert.equal(core.target(m, 'sell', delayedNow).valid, true);
 assert.equal(core.analysisStatsUsable({ ...m, stats: {} }, delayedNow), false);
 assert.equal(core.analysisStatsUsable({ ...m, stats: { ...m.stats, history: [] } }, delayedNow), false);
 assert.equal(core.target(sixHourStats, 'mean30', now).valid, true);
 assert.equal(core.rewardQuote(sixHourStats, now).valid, true);
-assert.equal(core.target(sixHourStats, 'sell', now).valid, false);
+assert.equal(core.target(sixHourStats, 'sell', now).valid, true);
 assert.equal(core.statsFresh({ ...m, stats_at: '2026-10-21T00:00:00Z' }, now), false);
 assert.equal(core.statsFresh({ ...m, stats_error: '429' }, now), false);
 assert.equal(core.statsFresh({ ...m, stats_at: '2026-10-22T00:00:00Z' }, now), false);

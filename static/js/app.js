@@ -181,7 +181,7 @@ function wfmBundleButton(bundle, label = '复制组合私聊') {
 }
 function wfmPurchasePanel(item, market) {
   const offers = market.orders?.sell_offers || [];
-  if (!DeskCore.fresh(market.orders_at, market.orders_error) || !offers.length) return '';
+  if (!DeskCore.contactable(market.orders_at, market.orders_error) || !offers.length) return '';
   return `<section class="purchase-offers"><h3>向卖家购买</h3><p class="drawer-muted">复制后粘贴到游戏聊天。按所列卖家的单件 / 单套报价，成交前确认仍有货。</p>${offers
     .slice(0, 5)
     .map(

@@ -64,7 +64,7 @@ python3 server.py --serve
 
 工作流只需内置 `GITHUB_TOKEN` 的 Pages 部署权限，不需要 WFM 账号、第三方代理或自建服务器。公开行情和各阶段状态保存在 Actions Cache，串行执行及分阶段保存避免缓存互相覆盖，不逐次提交 Git 历史。长期日均价从上次公开部署读取、合并后随站点发布；读取失败（首次 404 除外）会停止发布，避免截断历史。网络失败保留旧值和原时间；某阶段全部失败时不发布该阶段，也不修改其完成时间。GitHub 定时调度可能延迟或漏跑，不保证准点。
 
-挂单超过 2 小时不用于收货或复制私聊；历史分析不因采集时间变旧而停用，超过 24 小时只提醒旧快照，并展示成交统计截止日。缺失、异常、未结束的统计和不足的样本仍不参与判断。均价、成交量、战甲信号、囤货榜和奖励比价使用分析时效；在线卖单 / 买单仍只在 2 小时内用于即时交易。页面分开显示挂单抓取完成与网页发布时间，慢数据状态在“数据状态”中查看。
+挂单价格不设到期，沿用最近一次抓取，觉得价格有偏差时手动运行一次 workflow；复制私聊、杜卡德收货和卖家组合只用 2 小时内的挂单，避免联系已卖掉的卖家；历史分析不因采集时间变旧而停用，超过 24 小时只提醒旧快照，并展示成交统计截止日。缺失、异常、未结束的统计和不足的样本仍不参与判断。均价、成交量、战甲信号、囤货榜和奖励比价使用分析时效；查询失败的挂单不参与判断。页面分开显示挂单抓取完成与网页发布时间，慢数据状态在“数据状态”中查看。
 
 公开构建只导出允许的代码和公共数据，不打包 `data/initial_holdings.json`、`data/settings.json`、个人 HTML、日志、截图或浏览器数据。这些路径在 `.gitignore` 中排除。
 
@@ -102,7 +102,7 @@ uvx --from ruff==0.14.2 ruff format dashboard server.py scripts tests
 - [Warframe Market](https://warframe.market/)：PC 市场的公开可见在线 / 游戏中 R0 买卖单；成交统计是用户标记记录，并非全服交易总量，也不是保证成交价。
 - 7 / 30 / 90 天均价按各商品快照截止日计算，成交量加权；缺少记录的日子不补零。WFM 只提供近 90 天，无法计算完整的前 90 天环比。
 - 紫卡候选按已覆盖报价重选，种子候选来自 2026-10-19 扫描；并非实时全市场排名。其余未显示不能理解为低于 20p；不同词条的紫卡不能用同一成交均价估算。
-- [WARFRAME Wiki 历史货单](https://wiki.warframe.com/w/Baro_Ki%27Teer/Trades)：兑换成本及常规返场记录，核对于 2026-10-21，历史目录和返场日期不会自动更新。本次货单优先从 [DE 官方公开世界状态](https://api.warframe.com/cdn/worldState.php) 获取，使用 [WFCD warframe-items](https://github.com/WFCD/warframe-items) 的精确物品路径映射和已核实的备用名称别名（`data/baro_item_names.json`），备用来源为 WarframeStat。官方返回的未知物品不会模糊匹配为已知商品；目录外外观等商品可在 Wiki 完整货单查看。随 GitHub 定时发布更新，2 小时内快照才用于购买参考；来源均失败时可手动核对（48 小时失效）。近期供应、TennoCon 与特别活动都可能压价，历史均价不保证未来回款。
+- [WARFRAME Wiki 历史货单](https://wiki.warframe.com/w/Baro_Ki%27Teer/Trades)：兑换成本及常规返场记录，核对于 2026-10-21，历史目录和返场日期不会自动更新。本次货单优先从 [DE 官方公开世界状态](https://api.warframe.com/cdn/worldState.php) 获取，使用 [WFCD warframe-items](https://github.com/WFCD/warframe-items) 的精确物品路径映射和已核实的备用名称别名（`data/baro_item_names.json`），备用来源为 WarframeStat。官方返回的未知物品不会模糊匹配为已知商品；目录外外观等商品可在 Wiki 完整货单查看。随 GitHub 定时发布更新；来源均失败时可手动核对（48 小时失效）。近期供应、TennoCon 与特别活动都可能压价，历史均价不保证未来回款。
 - [WFCD / Warframe Items](https://github.com/WFCD/warframe-items)：遗物目录及备用图片，目录核对于 2026-10-21，后续新物品需更新。
 
 代码沿用 [MIT License](LICENSE)。Wiki 派生数据（`data/baro_wiki.json` 及目录里的奸商货单字段）依据来源的 **CC BY-NC-SA 3.0** 使用，保留来源及相同方式共享要求；第三方数据和游戏图片不因本项目 MIT 许可而重新授权。Warframe 为 Digital Extremes 的商标，本项目非官方。
