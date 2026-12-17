@@ -271,7 +271,7 @@ def merge_history(catalog, market, previous):
 
 
 LAUNCH_FILE = 'launch_hourly.json'
-LAUNCH_DAYS = 7
+LAUNCH_DAYS = 14
 # Compact key -> WFM hourly row key.
 HOUR_KEYS = {
     'price': 'wa_price',
@@ -299,7 +299,7 @@ def _clean_hour(row):
 
 
 def launch_rows(raw, today=None):
-    """Hourly rows of a Prime set whose first closed trade is under a week old.
+    """Hourly rows of a Prime set whose first closed trade is under two weeks old.
 
     WFM keeps only the last 48 hours of hourly rows, so a launch curve has to be
     saved while it is still available. Anything unexpected returns None so the
